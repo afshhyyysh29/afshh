@@ -24,14 +24,15 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair;-
 .pk-item:hover{transform:scale(1.04);border-color:rgba(241,182,200,.55)}
 .pk-item.active{border-color:#f48cc4;box-shadow:0 0 0 1px #f48cc4,0 0 14px rgba(244,140,196,.4)}
 .pk-item img{width:100%;height:100%;object-fit:cover;object-position:50% 28%;display:block}
-.pk-item span{position:absolute;inset:auto 0 0 0;padding:10px 3px 3px;font:600 9px system-ui,sans-serif;letter-spacing:.04em;color:#fff4f8;text-align:center;background:linear-gradient(0deg,rgba(0,0,0,.8),transparent)}
+.pk-item span{position:absolute;inset:auto 0 0 0;padding:10px 3px 3px;font:600 9px system-ui,sans-serif;letter-spacing:.04em;color:#fff4f8;text-align:center;background:linear-gradient(0deg,rgba(0,0,0,.8),transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-empty{grid-column:1/-1;padding:16px 8px;text-align:center;font:11px system-ui,sans-serif;color:#b9a9ac}
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="A portrait written with I love you in many languages"></canvas>
 <div id="tip"><b></b><span dir="auto"></span></div>
 <button id="pickerBtn" type="button" aria-expanded="false" aria-controls="pickerPanel" aria-label="Choose photo">
-  <span id="pickerLabel">25</span>
+  <span id="pickerLabel">—</span>
   <span class="caret" aria-hidden="true">▾</span>
 </button>
 <div id="pickerPanel" role="dialog" aria-label="Choose a photo from assets" hidden>

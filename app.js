@@ -1,6 +1,6 @@
 (() => {
 const CFG = {
-  photo: 'assets/photos/25.jpg',
+  photo: null,        // null = auto-select first image found in assets/
   width: 1000,        // art width in layout units
   font: 6.6,          // text size (smaller = more detail)
   line: 7,            // row spacing
@@ -22,17 +22,118 @@ let fit, view = {s: 1, x: 0, y: 0}, ptr = null, glow = 0, dirty = true, intro = 
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-const ASSETS = [
-  ...Array.from({length: 29}, (_, i) => ({label: String(i + 1), src: `assets/photos/${i + 1}.jpg`})),
-  {label: 'cover', src: 'assets/cover.jpg'},
-  {label: 'future', src: 'assets/future.jpg'}
-];
+const IMG_EXT = /\.(jpe?g|png|webp|gif|avif|bmp)$/i;
+const formatCount = n => `${n} ${n === 1 ? 'photo' : 'photos'}`;
+const encodeAssetPath = path => path.split('/').map(seg => encodeURIComponent(seg)).join('/');
+let ASSETS = [];
 
-function loadPhoto(src = CFG.photo) {
+function buildAssetList(paths) {
+  const seen = new Set();
+  const clean = [];
+  for (const raw of paths) {
+    if (typeof raw !== 'string') continue;
+    let p = raw.replace(/\\/g, '/').replace(/^\.?\//, '');
+    try { p = decodeURIComponent(p); } catch {}
+    if (!p.startsWith('assets/')) p = `assets/${p}`;
+    if (!IMG_EXT.test(p) || seen.has(p)) continue;
+    seen.add(p);
+    clean.push(p);
+  }
+  const baseCount = new Map();
+  for (const p of clean) {
+    const base = p.split('/').pop().replace(/\.[^.]+$/, '').toLowerCase();
+    baseCount.set(base, (baseCount.get(base) || 0) + 1);
+  }
+  const items = clean.map(p => {
+    const rel = p.slice('assets/'.length).replace(/\.[^.]+$/, '');
+    const base = rel.split('/').pop();
+    const label = baseCount.get(base.toLowerCase()) > 1 ? rel : base;
+    return {label, src: encodeAssetPath(p), path: p};
+  });
+  items.sort((a, b) => a.label.localeCompare(b.label, undefined, {numeric: true, sensitivity: 'base'}));
+  return items;
+}
+
+async function discoverFromGitHub() {
+  const host = location.hostname.toLowerCase();
+  if (!host.endsWith('.github.io')) return [];
+  const owner = host.slice(0, -'.github.io'.length);
+  if (!owner) return [];
+  const segs = location.pathname.split('/').filter(Boolean);
+  const repo = segs[0] && !/\.html?$/i.test(segs[0]) ? segs[0] : `${owner}.github.io`;
+  const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/HEAD?recursive=1`;
+  const res = await fetch(url, {headers: {Accept: 'application/vnd.github+json'}});
+  if (!res.ok) return [];
+  const data = await res.json();
+  if (!Array.isArray(data.tree)) return [];
+  return data.tree
+    .filter(item => item.type === 'blob' && item.path.startsWith('assets/') && IMG_EXT.test(item.path))
+    .map(item => item.path);
+}
+
+async function discoverFromDirectory(dir = 'assets/', visited = new Set(), depth = 0) {
+  if (depth > 4) return [];
+  const baseUrl = new URL(dir, location.href);
+  if (visited.has(baseUrl.href)) return [];
+  visited.add(baseUrl.href);
+  const res = await fetch(baseUrl.href);
+  if (!res.ok) return [];
+  const ct = res.headers.get('content-type') || '';
+  if (!ct.includes('text/html')) return [];
+  const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+  const assetsRoot = new URL('assets/', location.href).pathname;
+  const files = [];
+  const subdirs = [];
+  for (const a of doc.querySelectorAll('a[href]')) {
+    const href = a.getAttribute('href');
+    if (!href || href.startsWith('?') || href.startsWith('#')) continue;
+    let resolved;
+    try { resolved = new URL(href, baseUrl); } catch { continue; }
+    if (resolved.origin !== baseUrl.origin || resolved.search || resolved.hash) continue;
+    if (!resolved.pathname.startsWith(baseUrl.pathname) || resolved.pathname === baseUrl.pathname) continue;
+    const rel = resolved.pathname.slice(baseUrl.pathname.length);
+    if (!rel || rel.includes('..')) continue;
+    if (resolved.pathname.endsWith('/')) {
+      if (rel.split('/').filter(Boolean).length === 1) subdirs.push(resolved.href);
+    } else if (resolved.pathname.startsWith(assetsRoot)) {
+      const assetPath = 'assets/' + resolved.pathname.slice(assetsRoot.length);
+      if (IMG_EXT.test(assetPath)) files.push(assetPath);
+    }
+  }
+  const nested = await Promise.all(subdirs.map(s => discoverFromDirectory(s, visited, depth + 1).catch(() => [])));
+  return files.concat(...nested);
+}
+
+async function discoverFromManifest() {
+  const res = await fetch('assets/manifest.json');
+  if (!res.ok) return [];
+  const data = await res.json();
+  if (!Array.isArray(data)) return [];
+  return data.map(entry => typeof entry === 'string' ? entry : entry && entry.src).filter(Boolean);
+}
+
+async function discoverAssets() {
+  const tryGitHub = location.hostname.toLowerCase().endsWith('.github.io');
+  const loaders = tryGitHub
+    ? [discoverFromGitHub, discoverFromDirectory, discoverFromManifest]
+    : [discoverFromDirectory, discoverFromManifest];
+  for (const load of loaders) {
+    try {
+      const paths = await load();
+      const items = buildAssetList(paths);
+      if (items.length) return items;
+    } catch {}
+  }
+  if (CFG.photo) return buildAssetList([CFG.photo]);
+  return [];
+}
+
+function loadPhoto(src) {
   return new Promise(res => {
+    if (!src) return res(null);
     const im = new Image();
     im.onload = () => res(im);
-    im.onerror = () => res(placeholder());
+    im.onerror = () => res(null);
     im.src = src;
   });
 }
@@ -258,7 +359,7 @@ cv.addEventListener('wheel', e => {
 cv.addEventListener('dblclick', e => { if (view.s > fit.s * 1.01) { view = {...fit}; dirty = true; } else zoomAt(e.clientX, e.clientY, 4); });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 
-let currentSrc = CFG.photo, loadSeq = 0;
+let currentSrc = null, loadSeq = 0;
 const pickerBtn = document.getElementById('pickerBtn');
 const pickerLabel = document.getElementById('pickerLabel');
 const pickerPanel = document.getElementById('pickerPanel');
@@ -273,18 +374,46 @@ function setPickerOpen(open) {
 
 function syncPickerUI() {
   const activeItem = ASSETS.find(a => a.src === currentSrc);
-  pickerLabel.textContent = activeItem ? activeItem.label : 'photo';
+  pickerLabel.textContent = activeItem ? activeItem.label : (ASSETS.length ? 'photo' : 'none');
+  pkCount.textContent = formatCount(ASSETS.length);
   pkGrid.querySelectorAll('.pk-item').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.src === currentSrc);
   });
+  let empty = pkGrid.querySelector('.pk-empty');
+  if (!ASSETS.length) {
+    if (!empty) {
+      empty = document.createElement('div');
+      empty.className = 'pk-empty';
+      empty.textContent = 'No images found in assets/';
+      pkGrid.append(empty);
+    }
+  } else if (empty) {
+    empty.remove();
+  }
+}
+
+function dropBrokenAsset(src) {
+  const idx = ASSETS.findIndex(a => a.src === src);
+  if (idx !== -1) ASSETS.splice(idx, 1);
+  pkGrid.querySelectorAll('.pk-item').forEach(btn => {
+    if (btn.dataset.src === src) btn.remove();
+  });
+  syncPickerUI();
 }
 
 async function applyPhoto(src, withIntro = false) {
   const seq = ++loadSeq;
   currentSrc = src;
   syncPickerUI();
-  const im = await loadPhoto(src);
+  let im = await loadPhoto(src);
   if (seq !== loadSeq) return;
+  if (!im && src) {
+    dropBrokenAsset(src);
+    if (ASSETS.length) return applyPhoto(ASSETS[0].src, withIntro);
+    currentSrc = null;
+    syncPickerUI();
+  }
+  if (!im) im = placeholder();
   prepare(im); layout(); resize();
   frame.last = null; ptr = null; glow = 0; tip.style.opacity = 0;
   if (withIntro && CFG.intro && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -293,19 +422,24 @@ async function applyPhoto(src, withIntro = false) {
 }
 
 function buildPicker() {
-  pkCount.textContent = `${ASSETS.length} photos`;
+  pkGrid.innerHTML = '';
   ASSETS.forEach(item => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'pk-item';
     btn.dataset.src = item.src;
-    btn.title = item.label;
+    btn.title = item.path;
     btn.setAttribute('aria-label', `Select photo ${item.label}`);
     const img = document.createElement('img');
     img.src = item.src;
     img.alt = item.label;
     img.loading = 'lazy';
     img.decoding = 'async';
+    img.onerror = () => {
+      const wasActive = currentSrc === item.src;
+      dropBrokenAsset(item.src);
+      if (wasActive) applyPhoto(ASSETS.length ? ASSETS[0].src : null, false);
+    };
     const label = document.createElement('span');
     label.textContent = item.label;
     btn.append(img, label);
@@ -333,9 +467,14 @@ function buildPicker() {
 (async () => {
   const all = window.PHRASES.map(p => p[1]).join('');
   const fonts = Promise.all([...document.fonts].map(f => f.load().catch(() => {})));
-  await Promise.all([fonts, document.fonts.load('700 20px Liebe', all).catch(() => {})]);
+  const [, found] = await Promise.all([
+    Promise.all([fonts, document.fonts.load('700 20px Liebe', all).catch(() => {})]),
+    discoverAssets()
+  ]);
+  ASSETS = found;
   buildPicker();
-  await applyPhoto(CFG.photo, true);
+  const initial = (CFG.photo && ASSETS.find(a => a.path === CFG.photo || a.src === CFG.photo)?.src) || (ASSETS[0] && ASSETS[0].src) || null;
+  await applyPhoto(initial, true);
   addEventListener('resize', resize);
   requestAnimationFrame(frame);
 })();
