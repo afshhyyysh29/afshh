@@ -1,0 +1,2 @@
+Fonts are subsets of the Noto family (c) The Noto Project Authors,
+licensed under the SIL Open Font License 1.1: https://openfontlicense.org
