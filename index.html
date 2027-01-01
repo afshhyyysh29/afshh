@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#000">
+<meta name="robots" content="noindex, nofollow">
 <title>liebe</title>
 <link rel="stylesheet" href="fonts/fonts.css">
 <style>
@@ -11,11 +12,32 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavi
 canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #tip{position:fixed;left:0;top:0;pointer-events:none;opacity:0;transition:opacity .15s;white-space:nowrap;padding:6px 10px;border-radius:5px;background:rgba(24,12,14,.88);border:1px solid rgba(255,255,255,.1);font:14px Liebe,serif;color:#f1b6c8}
 #tip b{font:600 10px system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#b9a9ac;margin-right:8px}
+#pickerBtn{position:fixed;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));z-index:20;display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(20,11,14,.76);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#f1b6c8;font:600 11px system-ui,sans-serif;letter-spacing:.08em;cursor:pointer;transition:border-color .2s,background .2s}
+#pickerBtn:hover,#pickerBtn[aria-expanded="true"]{border-color:rgba(244,140,196,.55);background:rgba(32,16,22,.9)}
+#pickerBtn .caret{font-size:9px;opacity:.75;transition:transform .2s}
+#pickerBtn[aria-expanded="true"] .caret{transform:rotate(180deg)}
+#pickerPanel{position:fixed;top:calc(52px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));z-index:20;width:min(300px,calc(100vw - 24px));max-height:min(62vh,440px);overflow-y:auto;padding:10px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(16,10,13,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 18px 46px rgba(0,0,0,.78);scrollbar-width:thin;scrollbar-color:rgba(241,182,200,.3) transparent}
+#pickerPanel[hidden]{display:none}
+.pk-head{display:flex;align-items:center;justify-content:space-between;padding:0 2px 8px;margin-bottom:8px;border-bottom:1px solid rgba(255,255,255,.08);font:600 10px system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#c9b4ba}
+.pk-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.pk-item{position:relative;padding:0;border:1px solid rgba(255,255,255,.1);border-radius:8px;overflow:hidden;background:#0e0b0d;aspect-ratio:3/4;cursor:pointer;transition:transform .18s,border-color .18s,box-shadow .18s}
+.pk-item:hover{transform:scale(1.04);border-color:rgba(241,182,200,.55)}
+.pk-item.active{border-color:#f48cc4;box-shadow:0 0 0 1px #f48cc4,0 0 14px rgba(244,140,196,.4)}
+.pk-item img{width:100%;height:100%;object-fit:cover;object-position:50% 28%;display:block}
+.pk-item span{position:absolute;inset:auto 0 0 0;padding:10px 3px 3px;font:600 9px system-ui,sans-serif;letter-spacing:.04em;color:#fff4f8;text-align:center;background:linear-gradient(0deg,rgba(0,0,0,.8),transparent)}
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="A portrait written with I love you in many languages"></canvas>
 <div id="tip"><b></b><span dir="auto"></span></div>
+<button id="pickerBtn" type="button" aria-expanded="false" aria-controls="pickerPanel" aria-label="Choose photo">
+  <span id="pickerLabel">25</span>
+  <span class="caret" aria-hidden="true">▾</span>
+</button>
+<div id="pickerPanel" role="dialog" aria-label="Choose a photo from assets" hidden>
+  <div class="pk-head"><span>choose photo</span><span id="pkCount"></span></div>
+  <div id="pkGrid" class="pk-grid"></div>
+</div>
 <script src="phrases.js"></script>
 <script src="app.js"></script>
 </body>

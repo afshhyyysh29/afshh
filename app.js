@@ -1,6 +1,6 @@
 (() => {
 const CFG = {
-  photo: 'photo.jpg',
+  photo: 'assets/photos/25.jpg',
   width: 1000,        // art width in layout units
   font: 6.6,          // text size (smaller = more detail)
   line: 7,            // row spacing
@@ -22,12 +22,18 @@ let fit, view = {s: 1, x: 0, y: 0}, ptr = null, glow = 0, dirty = true, intro = 
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-function loadPhoto() {
+const ASSETS = [
+  ...Array.from({length: 29}, (_, i) => ({label: String(i + 1), src: `assets/photos/${i + 1}.jpg`})),
+  {label: 'cover', src: 'assets/cover.jpg'},
+  {label: 'future', src: 'assets/future.jpg'}
+];
+
+function loadPhoto(src = CFG.photo) {
   return new Promise(res => {
     const im = new Image();
     im.onload = () => res(im);
     im.onerror = () => res(placeholder());
-    im.src = CFG.photo;
+    im.src = src;
   });
 }
 function placeholder() {           // shown until photo.jpg exists
@@ -252,14 +258,84 @@ cv.addEventListener('wheel', e => {
 cv.addEventListener('dblclick', e => { if (view.s > fit.s * 1.01) { view = {...fit}; dirty = true; } else zoomAt(e.clientX, e.clientY, 4); });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 
+let currentSrc = CFG.photo, loadSeq = 0;
+const pickerBtn = document.getElementById('pickerBtn');
+const pickerLabel = document.getElementById('pickerLabel');
+const pickerPanel = document.getElementById('pickerPanel');
+const pkGrid = document.getElementById('pkGrid');
+const pkCount = document.getElementById('pkCount');
+
+function setPickerOpen(open) {
+  pickerPanel.hidden = !open;
+  pickerBtn.setAttribute('aria-expanded', String(open));
+  if (open) { ptr = null; tip.style.opacity = 0; }
+}
+
+function syncPickerUI() {
+  const activeItem = ASSETS.find(a => a.src === currentSrc);
+  pickerLabel.textContent = activeItem ? activeItem.label : 'photo';
+  pkGrid.querySelectorAll('.pk-item').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.src === currentSrc);
+  });
+}
+
+async function applyPhoto(src, withIntro = false) {
+  const seq = ++loadSeq;
+  currentSrc = src;
+  syncPickerUI();
+  const im = await loadPhoto(src);
+  if (seq !== loadSeq) return;
+  prepare(im); layout(); resize();
+  frame.last = null; ptr = null; glow = 0; tip.style.opacity = 0;
+  if (withIntro && CFG.intro && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    intro = {s: Math.max(fit.s, Math.min(W, H * .6) * .15 / CFG.font), t0: null}; tint = 1;
+  }
+}
+
+function buildPicker() {
+  pkCount.textContent = `${ASSETS.length} photos`;
+  ASSETS.forEach(item => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pk-item';
+    btn.dataset.src = item.src;
+    btn.title = item.label;
+    btn.setAttribute('aria-label', `Select photo ${item.label}`);
+    const img = document.createElement('img');
+    img.src = item.src;
+    img.alt = item.label;
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    const label = document.createElement('span');
+    label.textContent = item.label;
+    btn.append(img, label);
+    btn.onclick = () => {
+      setPickerOpen(false);
+      if (item.src !== currentSrc) applyPhoto(item.src, false);
+    };
+    pkGrid.append(btn);
+  });
+  pickerBtn.onclick = e => {
+    e.stopPropagation();
+    setPickerOpen(pickerPanel.hidden);
+  };
+  document.addEventListener('pointerdown', e => {
+    if (!pickerPanel.hidden && !pickerPanel.contains(e.target) && !pickerBtn.contains(e.target)) {
+      setPickerOpen(false);
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !pickerPanel.hidden) setPickerOpen(false);
+  });
+  syncPickerUI();
+}
+
 (async () => {
   const all = window.PHRASES.map(p => p[1]).join('');
   const fonts = Promise.all([...document.fonts].map(f => f.load().catch(() => {})));
-  const [im] = await Promise.all([loadPhoto(), fonts, document.fonts.load('700 20px Liebe', all).catch(() => {})]);
-  prepare(im); layout(); resize();
-  if (CFG.intro && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    intro = {s: Math.max(fit.s, Math.min(W, H * .6) * .15 / CFG.font), t0: null}; tint = 1;
-  }
+  await Promise.all([fonts, document.fonts.load('700 20px Liebe', all).catch(() => {})]);
+  buildPicker();
+  await applyPhoto(CFG.photo, true);
   addEventListener('resize', resize);
   requestAnimationFrame(frame);
 })();
